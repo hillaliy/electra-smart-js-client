@@ -13,8 +13,10 @@ if (result.status !== 0) {
   process.exit(result.status ?? 1);
 }
 
-const jsonStart = result.stdout.lastIndexOf('\n[');
-const packageInfo = JSON.parse(result.stdout.slice(jsonStart === -1 ? 0 : jsonStart + 1))[0];
+// Older npm prints an array of packages; newer npm prints an object keyed by package name.
+const jsonStart = Math.max(result.stdout.lastIndexOf('\n['), result.stdout.lastIndexOf('\n{'));
+const packed = JSON.parse(result.stdout.slice(jsonStart === -1 ? 0 : jsonStart + 1));
+const packageInfo = Array.isArray(packed) ? packed[0] : Object.values(packed)[0];
 const files = new Set(packageInfo.files.map((file) => file.path));
 
 const requiredFiles = ['lib/index.js', 'lib/index.d.ts'];

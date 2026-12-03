@@ -281,7 +281,14 @@ export class Client {
 
   public async sendCommand(deviceId: number, overrideOperational: Partial<Oper>): Promise<SendCommandResponse> {
     // TODO - maybe send another request for telemetry to see if the request was successful?
+    return await this.sendOperational(deviceId, await this.getOperationalTelemetry(deviceId), overrideOperational);
+  }
 
+  private async sendOperational(
+    deviceId: number,
+    currentOperational: Oper,
+    overrideOperational: Partial<Oper>,
+  ): Promise<SendCommandResponse> {
     return await Client.send<SendCommandRequest, SendCommandResponse>({
       cmd: 'SEND_COMMAND',
       sid: await this.refreshSid(),
@@ -290,12 +297,35 @@ export class Client {
         commandJson: JSON.stringify({
           OPER: {
             // Must send all the data
-            ...(await this.getOperationalTelemetry(deviceId)),
+            ...currentOperational,
             ...overrideOperational,
           },
         }),
       },
     });
+  }
+
+  /**
+   * Whether the AC is on, for both kinds of units: those with a `TURN_ON_OFF`
+   * power flag and those that use `AC_MODE: 'STBY'` for off.
+   */
+  static isPoweredOn(operational: Partial<Oper>): boolean {
+    if (operational.TURN_ON_OFF !== undefined) {
+      return operational.TURN_ON_OFF !== 'OFF';
+    }
+    return operational.AC_MODE !== 'STBY';
+  }
+
+  /**
+   * The fields to send for a mode change. Units with a `TURN_ON_OFF` power flag
+   * ignore `AC_MODE: 'STBY'`, so they are switched off with the flag instead,
+   * and the flag is turned on together with any other mode.
+   */
+  static modeCommand(currentOperational: Partial<Oper>, mode: Oper['AC_MODE']): Partial<Oper> {
+    if (currentOperational.TURN_ON_OFF === undefined) {
+      return { AC_MODE: mode };
+    }
+    return mode === 'STBY' ? { TURN_ON_OFF: 'OFF' } : { AC_MODE: mode, TURN_ON_OFF: 'ON' };
   }
 
   async setTemperature(deviceId: number, temp: number) {
@@ -308,10 +338,13 @@ export class Client {
     });
   }
 
+  /**
+   * Sets the mode; `'STBY'` turns the AC off. Works for units that use a
+   * `TURN_ON_OFF` power flag as well as for those that use `AC_MODE` alone.
+   */
   async setMode(deviceId: number, mode: Oper['AC_MODE']) {
-    await this.sendCommand(deviceId, {
-      AC_MODE: mode,
-    });
+    const current = await this.getOperationalTelemetry(deviceId);
+    await this.sendOperational(deviceId, current, Client.modeCommand(current, mode));
   }
 
   async setTimer(deviceId: number, timer: boolean) {

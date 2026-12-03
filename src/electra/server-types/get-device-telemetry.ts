@@ -49,6 +49,14 @@ export interface Oper {
   AC_MODE: 'STBY' | 'COOL' | 'HEAT' | 'FAN' | 'DRY' | 'AUTO';
 
   /**
+   * Power flag, reported only by some units (e.g. wall-mounted). On these
+   * units power is switched with this flag, `AC_MODE: 'STBY'` is ignored, and
+   * `AC_MODE` keeps the last mode while the unit is off.
+   * @example 'ON'
+   */
+  TURN_ON_OFF?: OnOrOff;
+
+  /**
    * @example 'OFF'
    */
   TIMER: OnOrOff;
